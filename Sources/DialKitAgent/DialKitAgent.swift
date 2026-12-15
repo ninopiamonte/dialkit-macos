@@ -12,6 +12,8 @@ public final class DialKitAgent {
     private var connection: NWConnection?
     private var receiveBuffer = Data()
     private var storeCancellable: AnyCancellable?
+    private var monitorTask: Task<Void, Never>?
+    private var monitorInterval: Double?
     private var reconnectTask: Task<Void, Never>?
     /// Override to capture a specific view in a multi-window app. Return JPEG or PNG data.
     public var versionThumbnailProvider: (@MainActor () -> Data?)?
@@ -74,8 +76,10 @@ public final class DialKitAgent {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.sendSnapshot()
+                self?.updateMonitorTask()
             }
 
+        updateMonitorTask()
         connect()
     }
 
@@ -85,6 +89,31 @@ public final class DialKitAgent {
         reconnectTask?.cancel()
         reconnectTask = nil
         storeCancellable = nil
+        monitorTask?.cancel()
+        monitorTask = nil
+        monitorInterval = nil
+    }
+
+    /// Sample read-only monitor controls at the shortest declared interval.
+    private func updateMonitorTask() {
+        let interval = DialStore.shared.shortestMonitorInterval
+        guard isRunning, let interval else {
+            monitorTask?.cancel()
+            monitorTask = nil
+            monitorInterval = nil
+            return
+        }
+        if monitorTask != nil, monitorInterval == interval { return }
+        monitorTask?.cancel()
+        monitorInterval = interval
+        monitorTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(Int((interval * 1000).rounded()))) }
+                catch { return }
+                guard let self, self.isRunning else { return }
+                self.sendSnapshot()
+            }
+        }
     }
 
     private func retireConnection() {
@@ -224,7 +253,8 @@ public final class DialKitAgent {
         case .requestSnapshot:
             sendSnapshot()
         case .setControlValue, .setMotionComponent, .triggerAction, .renameVersion, .requestCopyInstruction,
-             .requestKeyedCopyInstruction, .requestSourceEdits, .markSourceSaved:
+             .requestKeyedCopyInstruction, .requestSourceEdits, .markSourceSaved,
+             .resetControls, .randomizeControls:
             // Preserve wire order across delayed captures and version changes.
             let previous = versionTask
             let sourceConnection = connection
@@ -279,6 +309,14 @@ public final class DialKitAgent {
         case let .markSourceSaved(panelID, edits):
             DialStore.shared.panels.first { $0.id == panelID }?.markSourceSaved(edits)
             sendSnapshot()
+        case let .resetControls(panelID, paths, excluding):
+            if DialStore.shared.resetRemoteControls(panelID: panelID, paths: paths.map(Set.init), excluding: Set(excluding)) {
+                sendSnapshot()
+            }
+        case let .randomizeControls(panelID, paths, excluding):
+            if DialStore.shared.randomizeRemoteControls(panelID: panelID, paths: paths.map(Set.init), excluding: Set(excluding)) {
+                sendSnapshot()
+            }
         default: break
         }
     }

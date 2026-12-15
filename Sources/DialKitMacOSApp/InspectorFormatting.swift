@@ -61,7 +61,17 @@ private func copyValues(for controls: [DialKitControlSnapshot]) -> [String: Any]
             values[control.path] = copyJSON(value)
         case let .transition(value):
             values[control.path] = copyJSON(value)
-        case .action:
+        case let .range(start, end, _, _, _, _):
+            values[control.path] = [start, end]
+        case let .angle(value, _, _):
+            values[control.path] = value
+        case let .vector(value, _, _):
+            values[control.path] = value
+        case let .stepper(value, _, _, _), let .seed(value, _, _):
+            values[control.path] = value
+        case let .progress(value, _, _):
+            values[control.path] = value
+        case .monitor, .action:
             break
         }
     }

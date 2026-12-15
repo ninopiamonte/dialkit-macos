@@ -362,10 +362,49 @@ struct ControlsModel: Codable, Equatable {
 | `transition` | `DialTransition` | Easing curve or spring |
 | `group` | – | Collapsible folder; optional `collapsed: true` |
 | `action` | – | A button that calls your `onAction` closure |
+| `range` | `DialRange` | Sorted `(start, end)` pair; `bounds`, `step`, `unit` |
+| `angle` | `Double`, `Float`, `CGFloat`, `Int` | Degrees from 0 to 360, wrapping, `step: 1` by default |
+| `vector` | `DialVector` | 2–4 numbers with per-axis `labels`, `min`, `max`, `step`, `unit` and optional `linked` toggle |
+| `stepper` | `Int` | Bounded integer with `range` and `step` |
+| `seed` | `Int` | Integer seed with a dice button; rolls within `range` |
+| `progress` | `Double`, `Float`, `CGFloat`, `Int` | 0–1 travel with play/pause, `duration`, and optional `loop` |
+| `monitor` | read-only | Sampled value graph; omitted from values, presets, and saves |
 
 Groups organize controls and prefix their paths (for example, `motion.spring`); they do not change key paths, which still refer to the root model. A path already containing a dot is treated as an explicit path. Slider edits are clamped to the range and snapped to the step; set `step: 1` for integer controls.
 
 Slider values travel as `Double`, so very large integers may not have single-unit precision.
+
+### DialKit v3 controls
+
+The Swift package now includes the first set of DialKit v3 controls:
+
+```swift
+struct V3Model: Codable, Equatable {
+    var fade = DialRange(20, 80)
+    var tilt = 35.0
+    var scale = DialVector(1, 1, 1)
+    var count = 4
+    var seed = 42
+    var travel = 0.0
+
+    static var controls: [DialControl<V3Model>] {
+        [
+            .range("fade", keyPath: \.fade, bounds: 0...100, step: 1, unit: "%"),
+            .angle("tilt", keyPath: \.tilt),
+            .vector("scale", keyPath: \.scale, labels: ["X", "Y", "Z"],
+                    min: [0, 0, 0], max: [3, 3, 3], step: [0.01, 0.01, 0.01], linked: true),
+            .stepper("count", keyPath: \.count, range: 1...12),
+            .seed("seed", keyPath: \.seed, range: 0...999_999),
+            .progress("travel", keyPath: \.travel, duration: 2),
+            .monitor("scroll", read: { _ in 0 })
+        ]
+    }
+}
+```
+
+`DialRange` encodes as `[start, end]` and `DialVector` as an array of its coordinates. Folders show **Randomize** and **Reset** buttons in the panel, and each editable control shows a lock button. Reset returns the folder to the code defaults; randomize follows ranges and steps; both skip locked controls. Locked controls also ignore pointer gestures until unlocked.
+
+For saves, `DialRange` and `DialVector` currently fall back to **Copy parameters** because Swift source rewriting only covers scalar and motion values.
 
 ### Actions
 

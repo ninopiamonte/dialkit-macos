@@ -26,6 +26,9 @@ package final class AnyDialPanelBox: ObservableObject, Identifiable {
     private var hasSourceChangesProvider: (() -> Bool)?
     private var sourceEditsProvider: (() -> [DialKitSourceEdit])?
     private var markSourceSavedHandler: (([DialKitSourceEdit]) -> Void)?
+    private var resetControlsHandler: ((Set<String>?, Set<String>) -> Void)?
+    private var randomizeControlsHandler: ((Set<String>?, Set<String>) -> Void)?
+    private var monitorsProvider: (() -> [(path: String, interval: Double, read: () -> Double)])?
     private var cancellable: AnyCancellable?
 
     package init(id: UUID) {
@@ -48,6 +51,9 @@ package final class AnyDialPanelBox: ObservableObject, Identifiable {
     package var hasSourceChanges: Bool { hasSourceChangesProvider?() ?? false }
     package var sourceEdits: [DialKitSourceEdit] { sourceEditsProvider?() ?? [] }
     package func markSourceSaved(_ edits: [DialKitSourceEdit]) { markSourceSavedHandler?(edits) }
+    package func resetControls(paths: Set<String>?, excluding: Set<String>) { resetControlsHandler?(paths, excluding) }
+    package func randomizeControls(paths: Set<String>?, excluding: Set<String>) { randomizeControlsHandler?(paths, excluding) }
+    package var monitors: [(path: String, interval: Double, read: () -> Double)] { monitorsProvider?() ?? [] }
 
     package func accordionExpanded(for id: String, default defaultValue: Bool) -> Bool {
         if let stored = accordionExpandedStates[id] {
@@ -107,6 +113,9 @@ package final class AnyDialPanelBox: ObservableObject, Identifiable {
         hasSourceChangesProvider = { [weak state] in state?.hasSourceChanges ?? false }
         sourceEditsProvider = { [weak state] in state?.sourceEdits() ?? [] }
         markSourceSavedHandler = { [weak state] edits in state?.markSourceSaved(edits) }
+        resetControlsHandler = { [weak state] paths, excluding in state?.resetControls(paths: paths, excluding: excluding) }
+        randomizeControlsHandler = { [weak state] paths, excluding in state?.randomizeControls(paths: paths, excluding: excluding) }
+        monitorsProvider = { [weak state] in state?.monitorControls() ?? [] }
         cancellable = state.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
@@ -216,5 +225,33 @@ public extension DialStore {
 
         panel.deletePreset(id: presetID)
         return true
+    }
+
+    @discardableResult
+    func resetRemoteControls(panelID: UUID, paths: Set<String>?, excluding: Set<String>) -> Bool {
+        guard let panel = panels.first(where: { $0.id == panelID }) else {
+            return false
+        }
+        panel.resetControls(paths: paths, excluding: excluding)
+        return true
+    }
+
+    @discardableResult
+    func randomizeRemoteControls(panelID: UUID, paths: Set<String>?, excluding: Set<String>) -> Bool {
+        guard let panel = panels.first(where: { $0.id == panelID }) else {
+            return false
+        }
+        panel.randomizeControls(paths: paths, excluding: excluding)
+        return true
+    }
+
+    /// Whether any registered panel currently declares a read-only monitor.
+    package var hasMonitorControls: Bool {
+        panels.contains { !$0.monitors.isEmpty }
+    }
+
+    /// The shortest monitor sample interval across registered panels, or nil.
+    package var shortestMonitorInterval: Double? {
+        panels.flatMap(\.monitors).map(\.interval).min()
     }
 }

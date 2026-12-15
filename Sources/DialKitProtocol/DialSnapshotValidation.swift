@@ -31,6 +31,25 @@ package extension DialKitControlKind {
         switch self {
         case let .slider(value, lower, upper, step, _):
             return value.isFinite && lower.isFinite && upper.isFinite && lower <= upper && step.isFinite && step >= 0
+        case let .range(start, end, lower, upper, step, _):
+            return start.isFinite && end.isFinite && start <= end
+                && lower.isFinite && upper.isFinite && lower <= upper && step.isFinite && step >= 0
+        case let .angle(value, step, _):
+            return value.isFinite && step.isFinite && step >= 0
+        case let .vector(value, axes, _):
+            return (2...4).contains(value.count) && value.allSatisfy(\.isFinite)
+                && axes.count == value.count
+                && axes.allSatisfy { $0.lowerBound.isFinite && $0.upperBound.isFinite && $0.lowerBound <= $0.upperBound && $0.step.isFinite && $0.step >= 0 }
+        case let .stepper(_, lower, upper, step):
+            return lower <= upper && step >= 1
+        case let .seed(_, lower, upper):
+            return lower <= upper
+        case let .progress(value, duration, _):
+            return value.isFinite && (0...1).contains(value) && duration.isFinite && duration > 0
+        case let .monitor(value, lower, upper, _, _):
+            return value.isFinite
+                && (lower.map(\.isFinite) ?? true) && (upper.map(\.isFinite) ?? true)
+                && (lower == nil || upper == nil || lower! <= upper!)
         case let .spring(value): return value.isValid
         case let .transition(value): return value.isValid
         case let .group(_, controls): return controls.allSatisfy { $0.kind.isValid }

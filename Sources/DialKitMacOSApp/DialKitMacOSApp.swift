@@ -399,7 +399,42 @@ private struct ControlInspectorView: View {
     let dividerVisibility: DialSectionDividerVisibility
     let expansionBinding: (String, Bool) -> Binding<Bool>
 
+    private var isLockable: Bool {
+        switch control.kind {
+        case .group, .action, .monitor:
+            return false
+        default:
+            return true
+        }
+    }
+
     var body: some View {
+        if isLockable {
+            let locked = service.isLocked(panelID: panelID, path: control.path)
+            controlContent
+                .allowsHitTesting(!locked)
+                .opacity(locked ? 0.6 : 1)
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        service.toggleLock(panelID: panelID, path: control.path)
+                    } label: {
+                        Image(systemName: locked ? "lock.fill" : "lock.open")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(locked ? DialTheme.ink : DialTheme.textMuted)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(locked ? 1 : 0.45)
+                    .help(locked ? "Unlock control" : "Lock control")
+                }
+        } else {
+            controlContent
+        }
+    }
+
+    @ViewBuilder
+    private var controlContent: some View {
         switch control.kind {
         case let .slider(value, lowerBound, upperBound, step, unit):
             DialSliderRow(
@@ -461,7 +496,9 @@ private struct ControlInspectorView: View {
                 title: control.label,
                 isExpanded: expansionBinding(control.id, !collapsed),
                 showsTopDivider: dividerVisibility.showsTopDivider,
-                showsBottomDivider: dividerVisibility.showsBottomDivider
+                showsBottomDivider: dividerVisibility.showsBottomDivider,
+                onReset: { service.resetControls(panelID: panelID, paths: [control.path]) },
+                onRandomize: { service.randomizeControls(panelID: panelID, paths: [control.path]) }
             ) {
                 ForEach(Array(controls.enumerated()), id: \.element.id) { index, child in
                     ControlInspectorView(
@@ -476,6 +513,73 @@ private struct ControlInspectorView: View {
             DialActionButton(title: control.label) {
                 service.triggerAction(panelID: panelID, path: control.path)
             }
+        case let .range(start, end, lowerBound, upperBound, step, unit):
+            DialRangeRow(
+                title: control.label,
+                start: start,
+                end: end,
+                lowerBound: lowerBound,
+                upperBound: upperBound,
+                step: step,
+                unit: unit,
+                source: DialSliderValueSource(panelID: panelID, path: control.path)
+            ) { newStart, newEnd in
+                service.setControlValue(panelID: panelID, path: control.path, value: .range(start: newStart, end: newEnd))
+            }
+        case let .angle(value, step, unit):
+            DialSliderRow(
+                title: control.label,
+                value: value,
+                range: 0...360,
+                step: step,
+                unit: unit,
+                source: DialSliderValueSource(panelID: panelID, path: control.path)
+            ) {
+                service.setControlValue(panelID: panelID, path: control.path, value: .number($0))
+            }
+        case let .vector(value, axes, linked):
+            DialVectorRow(
+                title: control.label,
+                values: value,
+                axes: axes,
+                linked: linked,
+                source: DialSliderValueSource(panelID: panelID, path: control.path)
+            ) { values in
+                service.setControlValue(panelID: panelID, path: control.path, value: .vector(values))
+            }
+        case let .stepper(value, lowerBound, upperBound, step):
+            DialStepperRow(
+                title: control.label,
+                value: value,
+                lowerBound: lowerBound,
+                upperBound: upperBound,
+                step: step
+            ) {
+                service.setControlValue(panelID: panelID, path: control.path, value: .integer($0))
+            }
+        case let .seed(value, lowerBound, upperBound):
+            DialSeedRow(title: control.label, value: value, lowerBound: lowerBound, upperBound: upperBound) {
+                service.setControlValue(panelID: panelID, path: control.path, value: .integer($0))
+            }
+        case let .progress(value, duration, loops):
+            DialProgressRow(
+                title: control.label,
+                value: value,
+                duration: duration,
+                loops: loops,
+                source: DialSliderValueSource(panelID: panelID, path: control.path)
+            ) {
+                service.setControlValue(panelID: panelID, path: control.path, value: .number($0))
+            }
+        case let .monitor(value, lowerBound, upperBound, decimals, unit):
+            DialMonitorRow(
+                title: control.label,
+                value: value,
+                lowerBound: lowerBound,
+                upperBound: upperBound,
+                decimals: decimals,
+                unit: unit
+            )
         }
     }
 }
@@ -528,6 +632,8 @@ private struct DialFolderSection<Content: View>: View {
     @Binding var isExpanded: Bool
     let showsTopDivider: Bool
     let showsBottomDivider: Bool
+    let onReset: (() -> Void)?
+    let onRandomize: (() -> Void)?
     let content: Content
 
 
@@ -536,38 +642,69 @@ private struct DialFolderSection<Content: View>: View {
         isExpanded: Binding<Bool>,
         showsTopDivider: Bool = false,
         showsBottomDivider: Bool = false,
+        onReset: (() -> Void)? = nil,
+        onRandomize: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self._isExpanded = isExpanded
         self.showsTopDivider = showsTopDivider
         self.showsBottomDivider = showsBottomDivider
+        self.onReset = onReset
+        self.onRandomize = onRandomize
         self.content = content()
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            Button {
-                withAnimation(dialFolderContentAnimation) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(DialTheme.textSection)
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(dialFolderContentAnimation) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DialTheme.textSection)
 
-                    Spacer(minLength: 0)
+                        Spacer(minLength: 0)
 
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(DialTheme.textLabel.opacity(0.8))
-                        .rotationEffect(.degrees(isExpanded ? 0 : 180))
-                        .animation(dialFolderIconAnimation, value: isExpanded)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DialTheme.textLabel.opacity(0.8))
+                            .rotationEffect(.degrees(isExpanded ? 0 : 180))
+                            .animation(dialFolderIconAnimation, value: isExpanded)
+                    }
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
                 }
-                .frame(height: 36)
+                .buttonStyle(.plain)
+
+                if let onRandomize {
+                    Button(action: onRandomize) {
+                        Image(systemName: "dice")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DialTheme.textLabel.opacity(0.75))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Randomize \(title)")
+                }
+
+                if let onReset {
+                    Button(action: onReset) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DialTheme.textLabel.opacity(0.75))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Reset \(title)")
+                }
             }
-            .buttonStyle(.plain)
 
             if isExpanded {
                 VStack(spacing: 6) {
@@ -1853,4 +1990,302 @@ private func hexString(from color: Color) -> String? {
 #else
     return nil
 #endif
+}
+
+private struct DialRangeRow: View {
+    let title: String
+    let start: Double
+    let end: Double
+    let lowerBound: Double
+    let upperBound: Double
+    let step: Double
+    let unit: String?
+    let source: DialSliderValueSource
+    let onChange: (Double, Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            DialSliderRow(
+                title: "\(title) Start", value: start, range: lowerBound...upperBound,
+                step: step, unit: unit, source: source.component(.rangeStart)
+            ) { newStart in
+                onChange(min(newStart, end), end)
+            }
+            DialSliderRow(
+                title: "\(title) End", value: end, range: lowerBound...upperBound,
+                step: step, unit: unit, source: source.component(.rangeEnd)
+            ) { newEnd in
+                onChange(start, max(start, newEnd))
+            }
+        }
+    }
+}
+
+private struct DialVectorRow: View {
+    let title: String
+    let values: [Double]
+    let axes: [DialKitVectorAxisSnapshot]
+    let source: DialSliderValueSource
+    let onChange: ([Double]) -> Void
+    @State private var linked: Bool
+
+    init(
+        title: String,
+        values: [Double],
+        axes: [DialKitVectorAxisSnapshot],
+        linked: Bool?,
+        source: DialSliderValueSource,
+        onChange: @escaping ([Double]) -> Void
+    ) {
+        self.title = title
+        self.values = values
+        self.axes = axes
+        self.source = source
+        self.onChange = onChange
+        self._linked = State(initialValue: linked ?? false)
+    }
+
+    private func field(for index: Int) -> DialSliderValueSource.Field {
+        switch index {
+        case 0: return .vectorX
+        case 1: return .vectorY
+        case 2: return .vectorZ
+        default: return .vectorW
+        }
+    }
+
+    private func updating(axis: Int, to newValue: Double) -> [Double] {
+        guard values.indices.contains(axis) else { return values }
+        var next = values
+        let old = next[axis]
+        guard linked else {
+            next[axis] = newValue
+            return next
+        }
+        if old == 0 {
+            let delta = newValue - old
+            for index in values.indices where index != axis { next[index] = values[index] + delta }
+        } else {
+            let ratio = newValue / old
+            for index in values.indices where index != axis { next[index] = values[index] * ratio }
+        }
+        next[axis] = newValue
+        return next
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DialTheme.textSection)
+                Spacer(minLength: 0)
+                if axes.count > 1 {
+                    Button {
+                        linked.toggle()
+                    } label: {
+                        Image(systemName: linked ? "link" : "link.badge.plus")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(linked ? DialTheme.ink : DialTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .help(linked ? "Unlink axes" : "Link axes")
+                }
+            }
+            ForEach(Array(axes.enumerated()), id: \.offset) { index, axis in
+                DialSliderRow(
+                    title: axis.label,
+                    value: values.indices.contains(index) ? values[index] : 0,
+                    range: axis.lowerBound...axis.upperBound,
+                    step: axis.step,
+                    unit: axis.unit,
+                    source: source.component(field(for: index))
+                ) { newValue in
+                    onChange(updating(axis: index, to: newValue))
+                }
+            }
+        }
+    }
+}
+
+private struct DialStepperRow: View {
+    let title: String
+    let value: Int
+    let lowerBound: Int
+    let upperBound: Int
+    let step: Int
+    let onChange: (Int) -> Void
+
+    private func set(_ candidate: Int) {
+        let step = max(1, step)
+        let clamped = min(max(candidate, lowerBound), upperBound)
+        let aligned = lowerBound + (((clamped - lowerBound) + step / 2) / step) * step
+        onChange(min(max(aligned, lowerBound), upperBound))
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DialTheme.textLabel)
+            Spacer(minLength: 8)
+            Button { set(value - max(1, step)) } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(value <= lowerBound)
+
+            Text("\(value)")
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(DialTheme.textLabel)
+                .frame(minWidth: 28, alignment: .center)
+
+            Button { set(value + max(1, step)) } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(value >= upperBound)
+        }
+        .frame(height: 36)
+        .padding(.horizontal, 12)
+        .background(DialRowBackground(cornerRadius: 8))
+    }
+}
+
+private struct DialSeedRow: View {
+    let title: String
+    let value: Int
+    let lowerBound: Int
+    let upperBound: Int
+    let onChange: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DialTheme.textLabel)
+            Spacer(minLength: 8)
+            Text("\(value)")
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(DialTheme.textLabel)
+            Button {
+                onChange(Int.random(in: lowerBound...max(lowerBound, upperBound)))
+            } label: {
+                Image(systemName: "dice")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .help("Roll a new seed")
+        }
+        .frame(height: 36)
+        .padding(.horizontal, 12)
+        .background(DialRowBackground(cornerRadius: 8))
+    }
+}
+
+private struct DialProgressRow: View {
+    let title: String
+    let value: Double
+    let duration: Double
+    let loops: Bool
+    let source: DialSliderValueSource
+    let onChange: (Double) -> Void
+    @State private var isPlaying = false
+
+    private let timer = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                isPlaying.toggle()
+            } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DialTheme.textLabel)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isPlaying ? "Pause" : "Play")
+
+            DialSliderRow(
+                title: title, value: value, range: 0...1, step: 0.01, unit: nil,
+                source: source
+            ) { newValue in
+                onChange(newValue)
+            }
+        }
+        .onReceive(timer) { _ in
+            guard isPlaying else { return }
+            let delta = 0.05 / max(0.001, duration)
+            var next = value + delta
+            if next >= 1 {
+                if loops {
+                    next = next.truncatingRemainder(dividingBy: 1)
+                } else {
+                    next = 1
+                    isPlaying = false
+                }
+            }
+            onChange(next)
+        }
+    }
+}
+
+private struct DialMonitorRow: View {
+    let title: String
+    let value: Double
+    let lowerBound: Double?
+    let upperBound: Double?
+    let decimals: Int
+    let unit: String?
+    @State private var samples: [Double] = []
+
+    private var displayText: String {
+        String(format: "%.\(max(0, decimals))f", value) + (unit ?? "")
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DialTheme.textLabel)
+            Spacer(minLength: 8)
+            Canvas { context, size in
+                guard samples.count > 1 else { return }
+                let low = lowerBound ?? samples.min() ?? 0
+                let high = upperBound ?? samples.max() ?? 1
+                let span = max(high - low, 0.0001)
+                var path = Path()
+                for (index, sample) in samples.enumerated() {
+                    let x = CGFloat(index) / CGFloat(max(samples.count - 1, 1)) * size.width
+                    let normalized = (sample - low) / span
+                    let y = size.height * (1 - CGFloat(min(max(normalized, 0), 1)))
+                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                context.stroke(path, with: .color(DialTheme.textLabel.opacity(0.8)), lineWidth: 1.5)
+            }
+            .frame(width: 72, height: 20)
+            Text(displayText)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(DialTheme.textLabel)
+                .frame(minWidth: 48, alignment: .trailing)
+        }
+        .frame(height: 36)
+        .padding(.horizontal, 12)
+        .background(DialRowBackground(cornerRadius: 8))
+        .onAppear {
+            if samples.isEmpty { samples = [value] }
+        }
+        .onChange(of: value) { _, newValue in
+            samples.append(newValue)
+            if samples.count > 60 { samples.removeFirst(samples.count - 60) }
+        }
+    }
 }

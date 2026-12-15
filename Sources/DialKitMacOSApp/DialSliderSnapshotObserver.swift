@@ -4,7 +4,7 @@ import DialkitmacOSProtocol
 
 /// Identifies a numeric row independently of SwiftUI's rendered snapshot.
 struct DialSliderValueSource {
-    enum Field { case value, duration, bounce, stiffness, damping, mass, x1, y1, x2, y2 }
+    enum Field { case value, duration, bounce, stiffness, damping, mass, x1, y1, x2, y2, rangeStart, rangeEnd, vectorX, vectorY, vectorZ, vectorW }
 
     let panelID: UUID
     let path: String
@@ -31,6 +31,22 @@ struct DialSliderValueSource {
     private func value(in kind: DialKitControlKind) -> Double? {
         switch kind {
         case let .slider(value, _, _, _, _) where field == .value: return value
+        case let .angle(value, _, _) where field == .value: return value
+        case let .progress(value, _, _) where field == .value: return value
+        case let .range(start, end, _, _, _, _):
+            switch field {
+            case .rangeStart: return start
+            case .rangeEnd: return end
+            default: return nil
+            }
+        case let .vector(values, _, _):
+            switch field {
+            case .vectorX: return values.indices.contains(0) ? values[0] : nil
+            case .vectorY: return values.indices.contains(1) ? values[1] : nil
+            case .vectorZ: return values.indices.contains(2) ? values[2] : nil
+            case .vectorW: return values.indices.contains(3) ? values[3] : nil
+            default: return nil
+            }
         case let .spring(spring):
             switch (spring, field) {
             case let (.time(duration, _), .duration): return duration

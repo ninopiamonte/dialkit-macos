@@ -113,6 +113,29 @@ public indirect enum DialKitControlKind: Codable, Equatable {
     case transition(value: DialKitTransitionValue)
     case group(collapsed: Bool, controls: [DialKitControlSnapshot])
     case action
+    case range(start: Double, end: Double, lowerBound: Double, upperBound: Double, step: Double, unit: String?)
+    case angle(value: Double, step: Double, unit: String?)
+    case vector(value: [Double], axes: [DialKitVectorAxisSnapshot], linked: Bool?)
+    case stepper(value: Int, lowerBound: Int, upperBound: Int, step: Int)
+    case seed(value: Int, lowerBound: Int, upperBound: Int)
+    case progress(value: Double, duration: Double, loops: Bool)
+    case monitor(value: Double, lowerBound: Double?, upperBound: Double?, decimals: Int, unit: String?)
+}
+
+public struct DialKitVectorAxisSnapshot: Codable, Equatable {
+    public var label: String
+    public var lowerBound: Double
+    public var upperBound: Double
+    public var step: Double
+    public var unit: String?
+
+    public init(label: String, lowerBound: Double, upperBound: Double, step: Double, unit: String?) {
+        self.label = label
+        self.lowerBound = lowerBound
+        self.upperBound = upperBound
+        self.step = step
+        self.unit = unit
+    }
 }
 
 public struct DialKitOptionSnapshot: Codable, Equatable, Identifiable {
@@ -129,8 +152,11 @@ public struct DialKitOptionSnapshot: Codable, Equatable, Identifiable {
 
 public enum DialKitControlValue: Codable, Equatable {
     case number(Double)
+    case integer(Int)
     case bool(Bool)
     case string(String)
+    case range(start: Double, end: Double)
+    case vector([Double])
     case spring(DialKitSpringValue)
     case transition(DialKitTransitionValue)
 }
@@ -204,6 +230,11 @@ public enum DialKitInspectorMessage: Codable, Equatable {
     case loadPreset(panelID: UUID, presetID: UUID)
     case clearActivePreset(panelID: UUID)
     case deletePreset(panelID: UUID, presetID: UUID)
+    /// Reset the given control paths (nil or empty means every control) back
+    /// to the code defaults. Paths in `excluding` (locked controls) stay put.
+    case resetControls(panelID: UUID, paths: [String]?, excluding: [String])
+    /// Randomize the given control paths following configured ranges and steps.
+    case randomizeControls(panelID: UUID, paths: [String]?, excluding: [String])
 }
 
 public enum DialKitWireCodec {

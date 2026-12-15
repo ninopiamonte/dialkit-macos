@@ -82,6 +82,43 @@ private extension DialKitControlKind {
             )
         case .action:
             self = .action
+        case let .range(range):
+            let value = range.get()
+            self = .range(
+                start: value.start,
+                end: value.end,
+                lowerBound: range.lowerBound,
+                upperBound: range.upperBound,
+                step: range.step,
+                unit: range.unit
+            )
+        case let .angle(angle):
+            self = .angle(value: angle.get(), step: angle.step, unit: angle.unit)
+        case let .vector(vector):
+            self = .vector(
+                value: vector.get().values,
+                axes: vector.axes.map(\.snapshot),
+                linked: vector.linked
+            )
+        case let .stepper(stepper):
+            self = .stepper(
+                value: stepper.get(),
+                lowerBound: stepper.lowerBound,
+                upperBound: stepper.upperBound,
+                step: stepper.step
+            )
+        case let .seed(seed):
+            self = .seed(value: seed.get(), lowerBound: seed.lowerBound, upperBound: seed.upperBound)
+        case let .progress(progress):
+            self = .progress(value: progress.get(), duration: progress.duration, loops: progress.loops)
+        case let .monitor(monitor):
+            self = .monitor(
+                value: monitor.get(),
+                lowerBound: monitor.lowerBound,
+                upperBound: monitor.upperBound,
+                decimals: monitor.decimals,
+                unit: monitor.unit
+            )
         }
     }
 }
@@ -193,6 +230,36 @@ private func setRemoteControlValue(control: DialResolvedControl, value: DialKitC
     case let (.transition(transition), .transition(value)):
         guard value.isValid else { return false }
         transition.set(DialTransition(value))
+        return true
+    case let (.range(range), .range(start, end)):
+        guard start.isFinite, end.isFinite else { return false }
+        range.set(DialRange(start, end))
+        return true
+    case let (.angle(angle), .number(number)):
+        guard number.isFinite else { return false }
+        angle.set(number)
+        return true
+    case let (.vector(vector), .vector(values)):
+        guard values.count == vector.axes.count, values.allSatisfy(\.isFinite) else { return false }
+        vector.set(DialVector(values))
+        return true
+    case let (.stepper(stepper), .integer(integer)):
+        stepper.set(integer)
+        return true
+    case let (.stepper(stepper), .number(number)):
+        guard number.isFinite else { return false }
+        stepper.set(Int(number.rounded()))
+        return true
+    case let (.seed(seed), .integer(integer)):
+        seed.set(integer)
+        return true
+    case let (.seed(seed), .number(number)):
+        guard number.isFinite else { return false }
+        seed.set(Int(number.rounded()))
+        return true
+    case let (.progress(progress), .number(number)):
+        guard number.isFinite else { return false }
+        progress.set(number)
         return true
     default:
         return false

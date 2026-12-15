@@ -334,6 +334,49 @@ public final class DialPanelState<Model: Codable & Equatable>: ObservableObject,
         controls.flatMap { $0.node.resolve(state: self) }
     }
 
+    /// Reset the selected control paths (nil or empty means every control) back
+    /// to the code defaults. Locked `excluding` paths (and their descendants)
+    /// stay put. Keeps the selected version selected.
+    public func resetControls(paths: Set<String>? = nil, excluding: Set<String> = []) {
+        var updated = dialCopyModel(values)
+        for control in controls {
+            control.node.reset(current: &updated, defaults: sourceDefaults, paths: paths, excluding: excluding)
+        }
+        if updated != values {
+            values = updated
+        }
+    }
+
+    /// Randomize the selected control paths following their configured ranges
+    /// and steps, skipping locked paths and non-randomizable controls.
+    public func randomizeControls(paths: Set<String>? = nil, excluding: Set<String> = []) {
+        var updated = dialCopyModel(values)
+        for control in controls {
+            control.node.randomize(current: &updated, paths: paths, excluding: excluding)
+        }
+        if updated != values {
+            values = updated
+        }
+    }
+
+    /// Collects the read-only monitor controls currently declared by this panel.
+    package func monitorControls() -> [(path: String, interval: Double, read: () -> Double)] {
+        func walk(_ nodes: [DialControlNode<Model>], prefix: String) -> [(path: String, interval: Double, read: () -> Double)] {
+            nodes.flatMap { node -> [(path: String, interval: Double, read: () -> Double)] in
+                switch node {
+                case let .group(path, _, _, children):
+                    return walk(children, prefix: dialResolvedPath(prefix: prefix, path: path))
+                case let .monitor(path, _, _, _, interval, _, _, read):
+                    let state = self
+                    return [(dialResolvedPath(prefix: prefix, path: path), interval, { read(state.values) })]
+                default:
+                    return []
+                }
+            }
+        }
+        return walk(controls.map(\.node), prefix: "")
+    }
+
     package func triggerAction(path: String) {
         onAction?(path)
     }

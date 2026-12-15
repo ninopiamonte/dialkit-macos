@@ -13,6 +13,23 @@ final class DialKitInspectorService: ObservableObject {
     private(set) var versionCaptureFrame: CGRect?
     @Published private(set) var thumbnailRevision = 0
     @Published private(set) var versionOverviewPanelID: UUID?
+    /// Controls protected from gestures and reset/randomize, per panel. Locks
+    /// last while the inspector is open.
+    @Published private(set) var lockedPaths: [UUID: Set<String>] = [:]
+
+    func isLocked(panelID: UUID, path: String) -> Bool {
+        lockedPaths[panelID]?.contains(path) == true
+    }
+
+    func toggleLock(panelID: UUID, path: String) {
+        var paths = lockedPaths[panelID] ?? []
+        if paths.contains(path) { paths.remove(path) } else { paths.insert(path) }
+        lockedPaths[panelID] = paths
+    }
+
+    func lockedPaths(panelID: UUID) -> Set<String> {
+        lockedPaths[panelID] ?? []
+    }
 
     func setVersionOverview(panelID: UUID, isPresented: Bool, dark: Bool) {
         versionOverviewPanelID = isPresented ? panelID : nil
@@ -228,6 +245,14 @@ final class DialKitInspectorService: ObservableObject {
 
     func deletePreset(panelID: UUID, presetID: UUID) {
         send(.deletePreset(panelID: panelID, presetID: presetID))
+    }
+
+    func resetControls(panelID: UUID, paths: [String]? = nil) {
+        send(.resetControls(panelID: panelID, paths: paths, excluding: Array(lockedPaths(panelID: panelID))))
+    }
+
+    func randomizeControls(panelID: UUID, paths: [String]? = nil) {
+        send(.randomizeControls(panelID: panelID, paths: paths, excluding: Array(lockedPaths(panelID: panelID))))
     }
 
     private func startListening() {

@@ -338,7 +338,7 @@ public struct DialColorPickerPanel: View {
                 title: "Hue",
                 value: hsl.h,
                 range: 0...360,
-                step: 0.5,
+                step: 1,
                 label: "\(Int(hsl.h.rounded()))°",
                 track: AnyShapeStyle(hueTrackGradient),
                 thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: hsl.h, a: 1))
@@ -377,7 +377,7 @@ public struct DialColorPickerPanel: View {
                 title: "Hue",
                 value: hsb.h,
                 range: 0...360,
-                step: 0.5,
+                step: 1,
                 label: "\(Int(hsb.h.rounded()))°",
                 track: AnyShapeStyle(hueTrackGradient),
                 thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: hsb.h, a: 1))
@@ -446,7 +446,7 @@ public struct DialColorPickerPanel: View {
                 title: "Hue",
                 value: color.h,
                 range: 0...360,
-                step: 0.5,
+                step: 1,
                 label: "\(Int(color.h.rounded()))°",
                 track: AnyShapeStyle(hueTrackGradient),
                 thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: color.h, a: 1))
@@ -956,58 +956,177 @@ private struct DialColorTrackSlider: View {
     let thumbColor: Color
     let onChange: (Double) -> Void
 
+    @State private var isEditing = false
+    @State private var draft = ""
+    @State private var originalValue = 0.0
+    @FocusState private var fieldFocused: Bool
+
     var body: some View {
         HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.65))
-                .lineLimit(1)
-                .frame(width: 62, alignment: .leading)
-
-            GeometryReader { proxy in
-                let width = max(1, proxy.size.width)
-                let fraction = DialColorMath.clamp((value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound))
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(track)
-                        .frame(height: 8)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
-                        .frame(height: 8)
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(thumbColor)
-                        .frame(width: 14, height: 18)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .strokeBorder(Color.white, lineWidth: 2)
-                        )
-                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                        .offset(x: min(max(fraction * width - 7, 0), width - 14))
-                }
-                .frame(width: width, height: 22)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { gesture in
-                            let fraction = DialColorMath.clamp(Double(gesture.location.x / width))
-                            let raw = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
-                            let snapped = step > 0
-                                ? ((raw - range.lowerBound) / step).rounded() * step + range.lowerBound
-                                : raw
-                            let clamped = min(range.upperBound, max(range.lowerBound, snapped))
-                            if abs(clamped - value) > 0.0001 { onChange(clamped) }
-                        }
-                )
-            }
-            .frame(height: 22)
-
-            Text(label)
-                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.72))
-                .frame(width: 44, alignment: .trailing)
-                .monospacedDigit()
+            titleLabel
+            trackView
+            valueControl
         }
         .frame(height: 24)
+    }
+
+    private var titleLabel: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color.white.opacity(0.65))
+            .lineLimit(1)
+            .frame(width: 62, alignment: .leading)
+    }
+
+    private var trackView: some View {
+        GeometryReader { proxy in
+            let width = max(1, proxy.size.width)
+            let fraction = DialColorMath.clamp((value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound))
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(track)
+                    .frame(height: 8)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                    .frame(height: 8)
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(thumbColor)
+                    .frame(width: 14, height: 18)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(Color.white, lineWidth: 2)
+                    )
+                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                    .offset(x: min(max(fraction * width - 7, 0), width - 14))
+            }
+            .frame(width: width, height: 22)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        let fraction = DialColorMath.clamp(Double(gesture.location.x / width))
+                        let raw = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
+                        let clamped = snap(raw)
+                        if abs(clamped - value) > 0.0001 { onChange(clamped) }
+                    }
+            )
+        }
+        .frame(height: 22)
+    }
+
+    @ViewBuilder
+    private var valueControl: some View {
+        Group {
+            if isEditing {
+                editorField
+            } else {
+                valueLabel
+            }
+        }
+        .frame(width: 48, alignment: .trailing)
+    }
+
+    private var editorField: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(Color.white)
+            .multilineTextAlignment(.trailing)
+            .padding(.horizontal, 4)
+            .frame(width: 48, height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.white.opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1)
+            )
+            .focused($fieldFocused)
+            .onSubmit { commitDraft() }
+            .onKeyPress(.upArrow, phases: [.down, .repeat]) { press in
+                nudge(direction: 1, shift: press.modifiers.contains(.shift))
+                return .handled
+            }
+            .onKeyPress(.downArrow, phases: [.down, .repeat]) { press in
+                nudge(direction: -1, shift: press.modifiers.contains(.shift))
+                return .handled
+            }
+            .onKeyPress(.escape, phases: .down) { _ in
+                cancelEditing()
+                return .handled
+            }
+            .onChange(of: fieldFocused) { _, focused in
+                if !focused && isEditing { commitDraft() }
+            }
+    }
+
+    private var valueLabel: some View {
+        Text(label)
+            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(Color.white.opacity(0.72))
+            .frame(width: 48, height: 22, alignment: .trailing)
+            .monospacedDigit()
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { beginEditing() }
+            .help("Double-click to edit")
+    }
+
+    private func snap(_ raw: Double) -> Double {
+        let clamped = min(range.upperBound, max(range.lowerBound, raw))
+        guard step > 0 else { return clamped }
+        let snapped = ((clamped - range.lowerBound) / step).rounded() * step + range.lowerBound
+        return min(range.upperBound, max(range.lowerBound, snapped))
+    }
+
+    private func draftText(for value: Double) -> String {
+        let digits: Int
+        if step >= 1 { digits = 0 }
+        else if step >= 0.1 { digits = 1 }
+        else if step >= 0.01 { digits = 2 }
+        else { digits = 3 }
+        var text = String(format: "%.\(digits)f", value)
+        if text.contains(".") {
+            while text.hasSuffix("0") { text.removeLast() }
+            if text.hasSuffix(".") { text.removeLast() }
+        }
+        return text
+    }
+
+    private func beginEditing() {
+        originalValue = value
+        draft = draftText(for: value)
+        isEditing = true
+        DispatchQueue.main.async { fieldFocused = true }
+    }
+
+    private func nudge(direction: Double, shift: Bool) {
+        let delta = step * (shift ? 10 : 1)
+        let next = snap(value + direction * delta)
+        if abs(next - value) > 0.00001 {
+            onChange(next)
+        }
+        draft = draftText(for: next)
+    }
+
+    private func commitDraft() {
+        let filtered = draft.filter { "0123456789.-".contains($0) }
+        if let parsed = Double(filtered), parsed.isFinite {
+            let next = snap(parsed)
+            if abs(next - value) > 0.00001 {
+                onChange(next)
+            }
+        }
+        isEditing = false
+        fieldFocused = false
+    }
+
+    private func cancelEditing() {
+        if abs(originalValue - value) > 0.00001 {
+            onChange(originalValue)
+        }
+        isEditing = false
+        fieldFocused = false
     }
 }
 

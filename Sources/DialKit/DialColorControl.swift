@@ -7,6 +7,11 @@ public enum DialColorPickerStyle {
     case embedded
 }
 
+public enum DialColorPickerPresentation {
+    case popover
+    case inline
+}
+
 /// A full DialKit v3 color and gradient editor. The compact row shows a hex /
 /// CSS field and swatch; clicking the swatch opens the full picker with solid
 /// and gradient modes, stop editing, OKLCH / Display P3 output, hue and opacity.
@@ -15,6 +20,7 @@ public struct DialColorControl: View {
     @Binding var value: String
     var allowGradient: Bool = true
     var style: DialColorPickerStyle = .panel
+    var presentation: DialColorPickerPresentation = .popover
 
     @State private var isPresented = false
     @State private var draft = ""
@@ -25,12 +31,14 @@ public struct DialColorControl: View {
         label: String,
         value: Binding<String>,
         allowGradient: Bool = true,
-        style: DialColorPickerStyle = .panel
+        style: DialColorPickerStyle = .panel,
+        presentation: DialColorPickerPresentation = .popover
     ) {
         self.label = label
         self._value = value
         self.allowGradient = allowGradient
         self.style = style
+        self.presentation = presentation
     }
 
     private var gradient: DialGradient? {
@@ -45,6 +53,36 @@ public struct DialColorControl: View {
     }
 
     public var body: some View {
+        Group {
+            switch presentation {
+            case .popover:
+                rowContent
+                    .popover(isPresented: $isPresented, arrowEdge: .trailing) {
+                        pickerPanel
+                            .frame(width: 300)
+                    }
+            case .inline:
+                VStack(alignment: .leading, spacing: 8) {
+                    rowContent
+                    pickerPanel
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .onAppear {
+            draft = value
+            validateDraft()
+        }
+    }
+
+    private var pickerPanel: some View {
+        DialColorPickerPanel(
+            value: $value,
+            allowGradient: allowGradient
+        )
+    }
+
+    private var rowContent: some View {
         HStack(spacing: 10) {
             Text(label)
                 .font(.system(size: style == .embedded ? 11.5 : 13, weight: .medium))
@@ -92,25 +130,17 @@ public struct DialColorControl: View {
                 }
                 .accessibilityLabel("\(label) color value")
 
-            Button {
-                isPresented.toggle()
-            } label: {
-                swatch
-                    .frame(width: swatchWidth, height: style == .embedded ? 24 : 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Pick \(label.lowercased()) color")
-            .popover(isPresented: $isPresented, arrowEdge: .trailing) {
-                DialColorPickerPanel(
-                    value: $value,
-                    allowGradient: allowGradient
-                )
-                .frame(width: 300)
+            if presentation == .popover {
+                Button {
+                    isPresented.toggle()
+                } label: {
+                    swatchButtonLabel
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pick \(label.lowercased()) color")
+            } else {
+                swatchButtonLabel
+                    .accessibilityLabel("Pick \(label.lowercased()) color")
             }
         }
         .frame(height: style == .embedded ? 30 : 36)
@@ -121,10 +151,16 @@ public struct DialColorControl: View {
                     .fill(Color.white.opacity(0.05))
             }
         }
-        .onAppear {
-            draft = value
-            validateDraft()
-        }
+    }
+
+    private var swatchButtonLabel: some View {
+        swatch
+            .frame(width: swatchWidth, height: 24)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+            }
     }
 
     @ViewBuilder

@@ -262,23 +262,7 @@ public struct DialColorPickerPanel: View {
                 fontSize: 11
             )
 
-            DialColorTrackSlider(
-                title: "Hue",
-                value: color.h,
-                range: 0...360,
-                step: 0.5,
-                label: "\(Int(color.h.rounded()))°",
-                track: AnyShapeStyle(hueTrackGradient),
-                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: color.h, a: 1))
-            ) { nextHue in
-                let currentMax = DialColorMath.maxChroma(l: color.l, h: color.h, space: planeSpace)
-                let sat = currentMax > 0 ? DialColorMath.clamp(color.c / currentMax) : saturation
-                saturation = sat
-                var next = color
-                next.h = nextHue
-                next.c = sat * DialColorMath.maxChroma(l: next.l, h: next.h, space: planeSpace)
-                commit(next)
-            }
+            channelSliders
 
             DialColorTrackSlider(
                 title: "Opacity",
@@ -343,6 +327,262 @@ public struct DialColorPickerPanel: View {
         )
         .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
         .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder
+    private var channelSliders: some View {
+        switch format {
+        case .hsl:
+            let hsl = DialColorMath.hslComponents(color)
+            DialColorTrackSlider(
+                title: "Hue",
+                value: hsl.h,
+                range: 0...360,
+                step: 0.5,
+                label: "\(Int(hsl.h.rounded()))°",
+                track: AnyShapeStyle(hueTrackGradient),
+                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: hsl.h, a: 1))
+            ) { nextHue in
+                commit(dialColorFromHSL(h: nextHue, s: hsl.s, l: hsl.l, a: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Saturation",
+                value: hsl.s * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((hsl.s * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: dialColorFromHSL(h: hsl.h, s: t, l: hsl.l, a: 1))
+                }),
+                thumbColor: Color(dialColor: dialColorFromHSL(h: hsl.h, s: hsl.s, l: hsl.l, a: 1))
+            ) { nextSat in
+                commit(dialColorFromHSL(h: hsl.h, s: nextSat / 100, l: hsl.l, a: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Lightness",
+                value: hsl.l * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((hsl.l * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: dialColorFromHSL(h: hsl.h, s: hsl.s, l: t, a: 1))
+                }),
+                thumbColor: Color(dialColor: dialColorFromHSL(h: hsl.h, s: hsl.s, l: hsl.l, a: 1))
+            ) { nextLight in
+                commit(dialColorFromHSL(h: hsl.h, s: hsl.s, l: nextLight / 100, a: color.a))
+            }
+        case .hsb:
+            let hsb = DialColorMath.hsbComponents(color)
+            DialColorTrackSlider(
+                title: "Hue",
+                value: hsb.h,
+                range: 0...360,
+                step: 0.5,
+                label: "\(Int(hsb.h.rounded()))°",
+                track: AnyShapeStyle(hueTrackGradient),
+                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: hsb.h, a: 1))
+            ) { nextHue in
+                commit(dialColorFromHSB(h: nextHue, s: hsb.s, b: hsb.b, a: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Saturation",
+                value: hsb.s * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((hsb.s * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: dialColorFromHSB(h: hsb.h, s: t, b: hsb.b, a: 1))
+                }),
+                thumbColor: Color(dialColor: dialColorFromHSB(h: hsb.h, s: hsb.s, b: hsb.b, a: 1))
+            ) { nextSat in
+                commit(dialColorFromHSB(h: hsb.h, s: nextSat / 100, b: hsb.b, a: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Brightness",
+                value: hsb.b * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((hsb.b * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: dialColorFromHSB(h: hsb.h, s: hsb.s, b: t, a: 1))
+                }),
+                thumbColor: Color(dialColor: dialColorFromHSB(h: hsb.h, s: hsb.s, b: hsb.b, a: 1))
+            ) { nextBright in
+                commit(dialColorFromHSB(h: hsb.h, s: hsb.s, b: nextBright / 100, a: color.a))
+            }
+        case .oklch:
+            let chromaMax = 0.4
+            DialColorTrackSlider(
+                title: "Lightness",
+                value: color.l * 100,
+                range: 0...100,
+                step: 0.5,
+                label: "\(Int((color.l * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColor(l: t, c: color.c, h: color.h, a: 1))
+                }),
+                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: color.h, a: 1))
+            ) { nextLight in
+                var next = color
+                next.l = nextLight / 100
+                commit(next)
+            }
+            DialColorTrackSlider(
+                title: "Chroma",
+                value: color.c,
+                range: 0...chromaMax,
+                step: 0.005,
+                label: String(format: "%.2f", color.c),
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColor(l: color.l, c: t * chromaMax, h: color.h, a: 1))
+                }),
+                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: color.h, a: 1))
+            ) { nextChroma in
+                var next = color
+                next.c = nextChroma
+                commit(next)
+            }
+            DialColorTrackSlider(
+                title: "Hue",
+                value: color.h,
+                range: 0...360,
+                step: 0.5,
+                label: "\(Int(color.h.rounded()))°",
+                track: AnyShapeStyle(hueTrackGradient),
+                thumbColor: Color(dialColor: DialColor(l: color.l, c: color.c, h: color.h, a: 1))
+            ) { nextHue in
+                let currentMax = DialColorMath.maxChroma(l: color.l, h: color.h, space: planeSpace)
+                let sat = currentMax > 0 ? DialColorMath.clamp(color.c / currentMax) : saturation
+                saturation = sat
+                var next = color
+                next.h = nextHue
+                next.c = sat * DialColorMath.maxChroma(l: next.l, h: next.h, space: planeSpace)
+                commit(next)
+            }
+        case .p3:
+            let rgb = DialColorMath.colorToRgb(color, space: .p3)
+            DialColorTrackSlider(
+                title: "Red",
+                value: DialColorMath.clamp(rgb.0) * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.0) * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((t, DialColorMath.clamp(rgb.1), DialColorMath.clamp(rgb.2)), alpha: 1, space: .p3), space: .p3)
+                }),
+                thumbColor: Color(dialColor: color, space: .p3)
+            ) { next in
+                commit(DialColorMath.rgbToColor((next / 100, DialColorMath.clamp(rgb.1), DialColorMath.clamp(rgb.2)), alpha: color.a, space: .p3))
+            }
+            DialColorTrackSlider(
+                title: "Green",
+                value: DialColorMath.clamp(rgb.1) * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.1) * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), t, DialColorMath.clamp(rgb.2)), alpha: 1, space: .p3), space: .p3)
+                }),
+                thumbColor: Color(dialColor: color, space: .p3)
+            ) { next in
+                commit(DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), next / 100, DialColorMath.clamp(rgb.2)), alpha: color.a, space: .p3))
+            }
+            DialColorTrackSlider(
+                title: "Blue",
+                value: DialColorMath.clamp(rgb.2) * 100,
+                range: 0...100,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.2) * 100).rounded()))%",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), DialColorMath.clamp(rgb.1), t), alpha: 1, space: .p3), space: .p3)
+                }),
+                thumbColor: Color(dialColor: color, space: .p3)
+            ) { next in
+                commit(DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), DialColorMath.clamp(rgb.1), next / 100), alpha: color.a, space: .p3))
+            }
+        case .hex:
+            let rgb = DialColorMath.colorToRgb(color, space: .srgb)
+            DialColorTrackSlider(
+                title: "Red",
+                value: DialColorMath.clamp(rgb.0) * 255,
+                range: 0...255,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.0) * 255).rounded()))",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((t, DialColorMath.clamp(rgb.1), DialColorMath.clamp(rgb.2)), alpha: 1))
+                }),
+                thumbColor: Color(dialColor: color)
+            ) { next in
+                commit(DialColorMath.rgbToColor((next / 255, DialColorMath.clamp(rgb.1), DialColorMath.clamp(rgb.2)), alpha: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Green",
+                value: DialColorMath.clamp(rgb.1) * 255,
+                range: 0...255,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.1) * 255).rounded()))",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), t, DialColorMath.clamp(rgb.2)), alpha: 1))
+                }),
+                thumbColor: Color(dialColor: color)
+            ) { next in
+                commit(DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), next / 255, DialColorMath.clamp(rgb.2)), alpha: color.a))
+            }
+            DialColorTrackSlider(
+                title: "Blue",
+                value: DialColorMath.clamp(rgb.2) * 255,
+                range: 0...255,
+                step: 1,
+                label: "\(Int((DialColorMath.clamp(rgb.2) * 255).rounded()))",
+                track: AnyShapeStyle(channelGradient { t in
+                    Color(dialColor: DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), DialColorMath.clamp(rgb.1), t), alpha: 1))
+                }),
+                thumbColor: Color(dialColor: color)
+            ) { next in
+                commit(DialColorMath.rgbToColor((DialColorMath.clamp(rgb.0), DialColorMath.clamp(rgb.1), next / 255), alpha: color.a))
+            }
+        }
+    }
+
+    private func channelGradient(_ colorAt: (Double) -> Color) -> LinearGradient {
+        let count = 16
+        let stops = (0...count).map { index in
+            let t = Double(index) / Double(count)
+            return Gradient.Stop(color: colorAt(t), location: CGFloat(t))
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
+
+    private func dialColorFromHSL(h: Double, s: Double, l: Double, a: Double) -> DialColor {
+        let hue = DialColorMath.wrapHue(h)
+        let sat = DialColorMath.clamp(s)
+        let light = DialColorMath.clamp(l)
+        let alpha = sat * min(light, 1 - light)
+        func channel(_ n: Double) -> Double {
+            let k = (n + hue / 30).truncatingRemainder(dividingBy: 12)
+            return light - alpha * max(-1, min(k - 3, 9 - k, 1))
+        }
+        return DialColorMath.rgbToColor((channel(0), channel(8), channel(4)), alpha: a)
+    }
+
+    private func dialColorFromHSB(h: Double, s: Double, b: Double, a: Double) -> DialColor {
+        let hue = DialColorMath.wrapHue(h)
+        let sat = DialColorMath.clamp(s)
+        let bri = DialColorMath.clamp(b)
+        let c = bri * sat
+        let hPrime = hue / 60
+        let x = c * (1 - abs(hPrime.truncatingRemainder(dividingBy: 2) - 1))
+        let m = bri - c
+        let rgb: (Double, Double, Double)
+        switch Int(hPrime) % 6 {
+        case 0: rgb = (c + m, x + m, m)
+        case 1: rgb = (x + m, c + m, m)
+        case 2: rgb = (m, c + m, x + m)
+        case 3: rgb = (m, x + m, c + m)
+        case 4: rgb = (x + m, m, c + m)
+        default: rgb = (c + m, m, x + m)
+        }
+        return DialColorMath.rgbToColor(rgb, alpha: a)
     }
 
     private var hueTrackGradient: LinearGradient {
@@ -721,7 +961,8 @@ private struct DialColorTrackSlider: View {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.65))
-                .frame(width: 48, alignment: .leading)
+                .lineLimit(1)
+                .frame(width: 62, alignment: .leading)
 
             GeometryReader { proxy in
                 let width = max(1, proxy.size.width)

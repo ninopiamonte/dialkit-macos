@@ -526,14 +526,16 @@ private struct DialGradientFill: View {
 
     private func startPoint(angle: Double) -> UnitPoint {
         let radians = angle * .pi / 180
-        let x = 0.5 - cos(radians) * 0.5
-        let y = 0.5 - sin(radians) * 0.5
-        return UnitPoint(x: x, y: y)
+        let dx = sin(radians) * 0.5
+        let dy = cos(radians) * 0.5
+        return UnitPoint(x: 0.5 - dx, y: 0.5 + dy)
     }
 
     private func endPoint(angle: Double) -> UnitPoint {
         let radians = angle * .pi / 180
-        return UnitPoint(x: 0.5 + cos(radians) * 0.5, y: 0.5 + sin(radians) * 0.5)
+        let dx = sin(radians) * 0.5
+        let dy = cos(radians) * 0.5
+        return UnitPoint(x: 0.5 + dx, y: 0.5 - dy)
     }
 }
 

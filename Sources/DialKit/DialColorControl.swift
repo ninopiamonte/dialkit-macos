@@ -188,7 +188,7 @@ public struct DialColorPickerPanel: View {
     }
 
     private var planeSpace: DialColorSpace {
-        format == .hex ? .srgb : .p3
+        (format == .p3 || format == .oklch) ? .p3 : .srgb
     }
 
     private var selectedFillMode: String {
@@ -421,9 +421,10 @@ public struct DialColorPickerPanel: View {
     private func commit(_ next: DialColor, nextFormat: DialColorFormat? = nil) {
         let targetFormat = nextFormat ?? format
         format = targetFormat
-        let fitted = targetFormat == .oklch ? next : DialColorMath.fitGamut(next, space: targetFormat == .p3 ? .p3 : .srgb)
+        let targetSpace: DialColorSpace = targetFormat == .p3 ? .p3 : .srgb
+        let fitted = targetFormat == .oklch ? next : DialColorMath.fitGamut(next, space: targetSpace)
         color = fitted
-        let max = DialColorMath.maxChroma(l: fitted.l, h: fitted.h, space: targetFormat == .hex ? .srgb : .p3)
+        let max = DialColorMath.maxChroma(l: fitted.l, h: fitted.h, space: targetSpace)
         if max > 0 { saturation = DialColorMath.clamp(fitted.c / max) }
         writeColor(DialColorMath.formatColor(fitted, format: targetFormat))
     }
@@ -556,6 +557,8 @@ private struct DialColorSegmented: View {
                     Text(title)
                         .font(.system(size: fontSize, weight: selection == value ? .semibold : .medium))
                         .foregroundStyle(selection == value ? Color.white : Color.white.opacity(0.5))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity)
                         .frame(height: 24)
                         .background(

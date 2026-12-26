@@ -13,6 +13,20 @@ final class DialColorTests: XCTestCase {
         XCTAssertNil(DialColorMath.parseColor("#12"))
     }
 
+    func testParsesAndFormatsHSLAndHSB() {
+        let red = DialColorMath.parseColor("hsl(0 100% 50%)")!
+        let hsl = DialColorMath.formatColor(red, format: .hsl)
+        XCTAssertTrue(hsl.hasPrefix("hsl("))
+        XCTAssertNotNil(DialColorMath.parseColor(hsl))
+        let hsb = DialColorMath.formatColor(red, format: .hsb)
+        XCTAssertTrue(hsb.hasPrefix("hsb("))
+        let parsedHSB = DialColorMath.parseColor("hsb(120 100% 100%)")
+        XCTAssertNotNil(parsedHSB)
+        XCTAssertEqual(DialColorMath.formatColor(parsedHSB!, format: .hex), "#00ff00")
+        XCTAssertEqual(DialColorMath.colorFormat(hsl), .hsl)
+        XCTAssertEqual(DialColorMath.colorFormat(hsb), .hsb)
+    }
+
     func testFormatsOKLCHAndDisplayP3() {
         let red = DialColorMath.parseColor("#ff0000")!
         let oklch = DialColorMath.formatColor(red, format: .oklch)

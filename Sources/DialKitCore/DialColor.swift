@@ -18,12 +18,16 @@ public struct DialColor: Hashable, Sendable {
 
 public enum DialColorFormat: String, CaseIterable, Sendable {
     case hex
+    case hsl
+    case hsb
     case oklch
     case p3
 
     public var title: String {
         switch self {
         case .hex: "Hex"
+        case .hsl: "HSL"
+        case .hsb: "HSB"
         case .oklch: "OKLCH"
         case .p3: "Display P3"
         }
@@ -161,6 +165,8 @@ public enum DialColorMath {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if trimmed.hasPrefix("oklch(") { return .oklch }
         if trimmed.hasPrefix("color(display-p3") { return .p3 }
+        if trimmed.hasPrefix("hsl(") || trimmed.hasPrefix("hsla(") { return .hsl }
+        if trimmed.hasPrefix("hsb(") || trimmed.hasPrefix("hsv(") { return .hsb }
         return .hex
     }
 
@@ -183,6 +189,18 @@ public enum DialColorMath {
     public static func formatColor(_ color: DialColor, format: DialColorFormat) -> String {
         let alpha = color.a < 1 ? " / \(formatNumber(roundValue(color.a, digits: 4)))" : ""
         switch format {
+        case .hsl:
+            let hsl = hslComponents(color)
+            let h = formatNumber(wrapHue(hsl.h), digits: 2)
+            let s = formatNumber(hsl.s * 100, digits: 2)
+            let l = formatNumber(hsl.l * 100, digits: 2)
+            return "hsl(\(h) \(s)% \(l)%\(alpha))"
+        case .hsb:
+            let hsb = hsbComponents(color)
+            let h = formatNumber(wrapHue(hsb.h), digits: 2)
+            let s = formatNumber(hsb.s * 100, digits: 2)
+            let b = formatNumber(hsb.b * 100, digits: 2)
+            return "hsb(\(h) \(s)% \(b)%\(alpha))"
         case .oklch:
             return "oklch(\(formatNumber(color.l)) \(formatNumber(color.c)) \(formatNumber(color.h, digits: 2))\(alpha))"
         case .p3:
@@ -195,6 +213,51 @@ public enum DialColorMath {
             if color.a < 1 { bytes.append(Int((clamp(color.a) * 255).rounded())) }
             return "#" + bytes.map { String(format: "%02x", $0) }.joined()
         }
+    }
+
+    public static func hslComponents(_ color: DialColor) -> (h: Double, s: Double, l: Double) {
+        let rgb = colorToRgb(fitGamut(color, space: .srgb), space: .srgb)
+        let r = clamp(rgb.0)
+        let g = clamp(rgb.1)
+        let b = clamp(rgb.2)
+        let maxC = max(r, g, b)
+        let minC = min(r, g, b)
+        let d = maxC - minC
+        let l = (maxC + minC) / 2
+        let s: Double = d == 0 ? 0 : d / max(1e-9, 1 - abs(2 * l - 1))
+        var h: Double = 0
+        if d > 0 {
+            if maxC == r {
+                h = 60 * ((g - b) / d).truncatingRemainder(dividingBy: 6)
+            } else if maxC == g {
+                h = 60 * ((b - r) / d + 2)
+            } else {
+                h = 60 * ((r - g) / d + 4)
+            }
+        }
+        return (wrapHue(h), clamp(s), clamp(l))
+    }
+
+    public static func hsbComponents(_ color: DialColor) -> (h: Double, s: Double, b: Double) {
+        let rgb = colorToRgb(fitGamut(color, space: .srgb), space: .srgb)
+        let r = clamp(rgb.0)
+        let g = clamp(rgb.1)
+        let b = clamp(rgb.2)
+        let maxC = max(r, g, b)
+        let minC = min(r, g, b)
+        let d = maxC - minC
+        let sat: Double = maxC == 0 ? 0 : d / maxC
+        var h: Double = 0
+        if d > 0 {
+            if maxC == r {
+                h = 60 * ((g - b) / d).truncatingRemainder(dividingBy: 6)
+            } else if maxC == g {
+                h = 60 * ((b - r) / d + 2)
+            } else {
+                h = 60 * ((r - g) / d + 4)
+            }
+        }
+        return (wrapHue(h), clamp(sat), clamp(maxC))
     }
 
     private static func parseNumber(_ value: String, percentScale: Double = 1, hue: Bool = false) -> Double? {
@@ -255,7 +318,7 @@ public enum DialColorMath {
 
         guard let open = text.firstIndex(of: "("), text.hasSuffix(")") else { return nil }
         let kind = String(text[..<open])
-        guard ["oklch", "rgb", "rgba", "hsl", "hsla", "color"].contains(kind) else { return nil }
+        guard ["oklch", "rgb", "rgba", "hsl", "hsla", "hsb", "hsv", "color"].contains(kind) else { return nil }
         let bodyStart = text.index(after: open)
         let bodyEnd = text.index(before: text.endIndex)
         var body = String(text[bodyStart..<bodyEnd]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -315,6 +378,30 @@ public enum DialColorMath {
                 return light - a * max(-1, min(k - 3, 9 - k, 1))
             }
             return rgbToColor((channel(0), channel(8), channel(4)), alpha: alpha)
+        }
+        if kind == "hsb" || kind == "hsv" {
+            guard let h = parseNumber(channels[0], hue: true),
+                  let s = parseNumber(channels[1]),
+                  let b = parseNumber(channels[2]),
+                  channels[1].hasSuffix("%"), channels[2].hasSuffix("%")
+            else { return nil }
+            let sat = clamp(s)
+            let bri = clamp(b)
+            let hue = wrapHue(h)
+            let c = bri * sat
+            let hPrime = hue / 60
+            let x = c * (1 - abs(hPrime.truncatingRemainder(dividingBy: 2) - 1))
+            let m = bri - c
+            let rgb: RGB
+            switch Int(hPrime) % 6 {
+            case 0: rgb = (c + m, x + m, m)
+            case 1: rgb = (x + m, c + m, m)
+            case 2: rgb = (m, c + m, x + m)
+            case 3: rgb = (m, x + m, c + m)
+            case 4: rgb = (x + m, m, c + m)
+            default: rgb = (c + m, m, x + m)
+            }
+            return rgbToColor(rgb, alpha: alpha)
         }
         let values = channels.map { parseNumber($0, percentScale: p3 ? 1 : 255) }
         guard values.allSatisfy({ $0 != nil }) else { return nil }

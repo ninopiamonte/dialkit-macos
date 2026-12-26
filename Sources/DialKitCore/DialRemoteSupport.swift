@@ -210,7 +210,7 @@ private func setRemoteControlValue(control: DialResolvedControl, value: DialKitC
         text.set(string)
         return true
     case let (.color(color), .string(string)):
-        guard dialIsValidHexColor(string) else {
+        guard dialIsValidColorValue(string) else {
             return false
         }
 

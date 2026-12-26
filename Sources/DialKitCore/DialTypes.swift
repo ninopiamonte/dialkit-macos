@@ -261,6 +261,10 @@ package func dialIsValidHexColor(_ value: String) -> Bool {
     return value.range(of: pattern, options: .regularExpression) != nil
 }
 
+package func dialIsValidColorValue(_ value: String) -> Bool {
+    DialColorMath.parseColor(value) != nil || DialGradient.parse(value) != nil
+}
+
 package func dialStepPrecision(_ step: Double) -> Int {
     DialNumber.precision(step)
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import DialkitmacOS
 import DialkitmacOSProtocol
 #if canImport(AppKit)
 import AppKit
@@ -458,9 +459,14 @@ private struct ControlInspectorView: View {
             }
             .id(service.snapshot?.panels.first(where: { $0.id == panelID })?.activePresetID)
         case let .color(value):
-            DialColorRow(title: control.label, hexValue: value) {
-                service.setControlValue(panelID: panelID, path: control.path, value: .string($0))
-            }
+            DialColorControl(
+                label: control.label,
+                value: Binding(
+                    get: { value },
+                    set: { service.setControlValue(panelID: panelID, path: control.path, value: .string($0)) }
+                ),
+                style: .panel
+            )
         case let .select(value, options):
             DialSelectRow(title: control.label, options: options, selection: value) {
                 service.setControlValue(panelID: panelID, path: control.path, value: .string($0))

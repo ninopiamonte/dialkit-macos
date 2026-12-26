@@ -899,7 +899,7 @@ package extension DialControlNode where Model: Codable & Equatable {
             break
         case let .color(_, _, getter, setter):
             let currentValue = getter(current)
-            guard !currentValue.isEmpty, dialIsValidHexColor(currentValue) else {
+            guard !currentValue.isEmpty, dialIsValidColorValue(currentValue) else {
                 setter(&current, getter(fallback))
                 return
             }

@@ -82,7 +82,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "DialkitmacOSApp",
-            dependencies: ["DialkitmacOSProtocol", "DialkitmacOSVersionUI", "DialkitmacOSSourceSave"],
+            dependencies: ["DialkitmacOS", "DialkitmacOSProtocol", "DialkitmacOSVersionUI", "DialkitmacOSSourceSave"],
             path: "Sources/DialKitMacOSApp",
             resources: [.copy("Resources/AppIcon.icns")]
         ),

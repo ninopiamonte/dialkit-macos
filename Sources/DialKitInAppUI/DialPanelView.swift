@@ -1536,17 +1536,11 @@ private struct DialPanelControlsView: View {
                 )
             )
         case let .color(color):
-            let focusID = measurement ? nil : dialTextEntryFocusID(for: control.path)
             return AnyView(
-                DialColorRow(
-                    title: control.label,
-                    hexValue: Binding(get: color.get, set: color.set),
-                    focusID: focusID,
-                    onFocusChange: focusID.map { id in
-                        { isFocused in
-                            handleTextEntryFocusChange(isFocused: isFocused, id: id)
-                        }
-                    }
+                DialColorControl(
+                    label: control.label,
+                    value: Binding(get: color.get, set: color.set),
+                    style: .panel
                 )
             )
         case let .select(select):
